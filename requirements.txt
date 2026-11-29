@@ -1,4 +1,6 @@
 streamlit>=1.36.0
 rdkit>=2024.3.1
-requests>=2.31.0
+requests>=2.31.0streamlit
+requests
+rdkit
 reportlab
