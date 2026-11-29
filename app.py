@@ -1,4 +1,5 @@
 import io, json, re, urllib.parse
+from pypdf import PdfReader, PdfWriter
 import requests
 import streamlit as st
 import streamlit.components.v1 as components
@@ -394,7 +395,7 @@ section[data-testid="stSidebar"] [data-baseweb="select"] > div {
 st.markdown('''<div class="hero"><div class="eyebrow">CHEMISTRY · STRUCTURE · DISCOVERY</div><h1>🧬 MoleculeVoyager</h1><p>Explore molecular structures, 3D geometry, canonical SMILES, and physicochemical properties in one workspace.</p></div>''', unsafe_allow_html=True)
 
 with st.sidebar:
-    page = st.radio("Navigation", ["Molecule Explorer", "About"], index=0, key="main_navigation")
+    page = st.radio("Navigation", ["Molecule Explorer", "PDF Merger", "About"], index=0, key="main_navigation")
     st.markdown("## Explore")
     source = st.radio("Molecule source", ["Starter library", "PubChem name search", "SMILES"], index=0)
     if source == "Starter library":
@@ -416,6 +417,64 @@ with st.sidebar:
     include_h = st.checkbox("Include hydrogens in 3D", value=True)
     open_button = st.button("Open molecule", type="primary", use_container_width=True)
     st.caption("PubChem name search and 2D images require internet access. The starter library works without name lookup.")
+
+if page == "PDF Merger":
+    st.markdown("""<div class="hero"><div class="eyebrow">DOCUMENT TOOLKIT</div><h1>📑 PDF Merger</h1><p>Combine multiple PDF files into one document, choose their order, and download the result.</p></div>""", unsafe_allow_html=True)
+    st.markdown("### Upload documents")
+    uploaded_pdfs = st.file_uploader(
+        "Select PDF files to combine",
+        type=["pdf"],
+        accept_multiple_files=True,
+        key="pdf_merger_uploads",
+    )
+
+    if uploaded_pdfs:
+        st.caption(f"{len(uploaded_pdfs)} PDF file(s) selected. Set the final order below.")
+        order_labels = [f"{i + 1}. {pdf.name}" for i, pdf in enumerate(uploaded_pdfs)]
+        chosen_order = st.multiselect(
+            "PDF order (rearrange the list by removing and reselecting items in the desired order)",
+            options=order_labels,
+            default=order_labels,
+            key="pdf_merger_order",
+        )
+        output_name = st.text_input("Output filename", value="merged_document.pdf", key="pdf_merger_filename")
+
+        if st.button("🔗 Merge PDFs", type="primary", key="merge_pdf_button"):
+            if len(chosen_order) != len(uploaded_pdfs):
+                st.error("Please include each uploaded PDF exactly once in the order list.")
+            else:
+                try:
+                    label_to_file = {label: pdf for label, pdf in zip(order_labels, uploaded_pdfs)}
+                    writer = PdfWriter()
+                    for label in chosen_order:
+                        pdf_file = label_to_file[label]
+                        reader = PdfReader(io.BytesIO(pdf_file.getvalue()))
+                        if reader.is_encrypted:
+                            raise ValueError(f"'{pdf_file.name}' is password-protected and cannot be merged without a password.")
+                        for page in reader.pages:
+                            writer.add_page(page)
+                    merged_buffer = io.BytesIO()
+                    writer.write(merged_buffer)
+                    merged_bytes = merged_buffer.getvalue()
+                    safe_name = re.sub(r"[^A-Za-z0-9._-]+", "_", (output_name or "merged_document.pdf").strip())
+                    safe_name = safe_name.strip("._") or "merged_document"
+                    if not safe_name.lower().endswith(".pdf"):
+                        safe_name += ".pdf"
+                    st.success(f"Merged successfully — {len(writer.pages)} page(s) in the final PDF.")
+                    st.download_button(
+                        "⬇️ Download merged PDF",
+                        data=merged_bytes,
+                        file_name=safe_name,
+                        mime="application/pdf",
+                        key="download_merged_pdf",
+                    )
+                except Exception as exc:
+                    st.error(f"Could not merge PDFs: {exc}")
+    else:
+        st.info("Upload two or more PDF files to get started.")
+    st.markdown("---")
+    st.caption("PDFs are processed in memory for this merge operation; no merged file is saved to the app server.")
+    st.stop()
 
 if page == "About":
     st.markdown("""
